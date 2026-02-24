@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>HPC-Sim Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background-color: #121212; color: #e0e0e0; text-align: center; padding: 40px; }
+        .container { max-width: 900px; margin: 0 auto; }
+
+        .btn { padding: 15px 30px; font-size: 16px; cursor: pointer; border: none; font-weight: bold; border-radius: 5px; margin: 10px; transition: 0.3s; }
+        .btn-std { background: #ff4444; color: white; }
+        .btn-opt { background: #00C851; color: white; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn:hover:not(:disabled) { transform: scale(1.05); }
+
+        .results-box { display: flex; justify-content: space-around; margin-top: 30px; margin-bottom: 30px;}
+        .card { background: #1e1e1e; padding: 20px; border-radius: 10px; width: 45%; border: 1px solid #333; }
+        h1 { margin-bottom: 5px; }
+        .metric { font-size: 24px; font-weight: bold; color: #ffffff; margin: 10px 0; }
+        .label { font-size: 14px; color: #888; }
+
+        /* The box that holds our graph */
+        .chart-container { background: #1e1e1e; padding: 20px; border-radius: 10px; border: 1px solid #333; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>HPC-Sim: AI Inference Profiler</h1>
+        <p style="color: #888;">Hardware-Aware Compilation Benchmarking</p>
+
+        <div style="margin-top: 20px;">
+            <button class="btn btn-std" onclick="runTest('standard')" id="btn-std">🔥 Run Standard (PyTorch)</button>
+            <button class="btn btn-opt" onclick="runTest('optimized')" id="btn-opt">⚡ Run Optimized (OpenVINO)</button>
+        </div>
+
+        <div class="results-box">
+            <div class="card" style="border-top: 3px solid #ff4444;">
+                <h3>Standard Mode</h3>
+                <div class="metric" id="std_time" style="color: #ff4444;">-- ms</div>
+                <div class="label">Inference Latency</div>
+                <div class="metric" id="std_cpu">-- %</div>
+                <div class="label">CPU Usage</div>
+            </div>
+
+            <div class="card" style="border-top: 3px solid #00C851;">
+                <h3>OpenVINO Mode</h3>
+                <div class="metric" id="opt_time" style="color: #00C851;">-- ms</div>
+                <div class="label">Inference Latency</div>
+                <div class="metric" id="opt_cpu">-- %</div>
+                <div class="label">CPU Usage</div>
+            </div>
+        </div>
+
+        <div class="chart-container">
+            <canvas id="latencyChart" height="100"></canvas>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. Initialize the Chart ---
+        const ctx = document.getElementById('latencyChart').getContext('2d');
+        let comparisonChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: ['PyTorch (Standard)', 'OpenVINO (Optimized)'],
+                datasets: [{
+                    label: 'Inference Latency (Lower is Better)',
+                    data: [0, 0], // Starting data is 0
+                    backgroundColor: ['#ff4444', '#00C851'],
+                    borderRadius: 5
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: { labels: { color: 'white' } }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: { color: '#888' },
+                        grid: { color: '#333' }
+                    },
+                    x: {
+                        ticks: { color: 'white', font: { size: 14 } },
+                        grid: { display: false }
+                    }
+                }
+            }
+        });
+
+        // --- 2. The Logic to Run the Test and Update the Chart ---
+        function runTest(mode) {
+            const btn = mode === 'standard' ? document.getElementById('btn-std') : document.getElementById('btn-opt');
+            const originalText = btn.innerText;
+            btn.innerText = "Running Simulation...";
+
+            // Disable buttons while running
+            document.getElementById('btn-std').disabled = true;
+            document.getElementById('btn-opt').disabled = true;
+
+            fetch('/run-test/', {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': '{{ csrf_token }}',
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ 'mode': mode })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (mode === 'standard') {
+                    // Update the Text Cards
+                    document.getElementById('std_time').innerText = data.inference_time_ms + " ms";
+                    document.getElementById('std_cpu').innerText = data.cpu_usage_percent + " %";
+
+                    // Update the Chart (Index 0 is PyTorch)
+                    comparisonChart.data.datasets[0].data[0] = data.inference_time_ms;
+                } else {
+                    // Update the Text Cards
+                    document.getElementById('opt_time').innerText = data.inference_time_ms + " ms";
+                    document.getElementById('opt_cpu').innerText = data.cpu_usage_percent + " %";
+
+                    // Update the Chart (Index 1 is OpenVINO)
+                    comparisonChart.data.datasets[0].data[1] = data.inference_time_ms;
+                }
+
+                // Tell the chart to redraw itself with the new data
+                comparisonChart.update();
+
+                // Reset buttons
+                btn.innerText = originalText;
+                document.getElementById('btn-std').disabled = false;
+                document.getElementById('btn-opt').disabled = false;
+            });
+        }
+    </script>
+
+</body>
+</html>
